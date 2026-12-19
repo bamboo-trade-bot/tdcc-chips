@@ -7,11 +7,12 @@ name: 抓取並發佈集保籌碼頁面
 # 9/12 與 9/19 兩次都被直接跳過（workflow 是 active、YAML 也正確），
 # 只排一班會整週抓不到。已經有的週不會重複寫入，備援班次跑到就直接跳過。
 # 備援刻意避開整點，那是最壅塞、最容易被丟掉的時段。
+# 準時的觸發改由 Cloudflare Worker 的 Cron Trigger 打 workflow_dispatch
+# （worker/src/index.js）。GitHub 自己的 cron 延遲從 2026-09 的 4 小時惡化到
+# 12 月的 15 小時，只能當作 Cloudflare 掛掉時的最後保險，所以只留一班。
 on:
   schedule:
-    - cron: "0 6 * * 6"     # 週六 14:00 台北（主要）
-    - cron: "20 9 * * 6"    # 週六 17:20 台北（備援）
-    - cron: "40 13 * * 6"   # 週六 21:40 台北（備援）
+    - cron: "0 13 * * 6"    # 週六 21:00 台北（保險，實際常延到週日）
   push:
     branches: [main]
   workflow_dispatch:

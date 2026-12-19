@@ -310,6 +310,63 @@ gh repo create tdcc-chips --public --source=. --push
 2. **Actions** 分頁 → 「抓取並發佈集保籌碼頁面」→ **Run workflow** 手動跑一次確認綠燈。
 3. 網址是 `https://<你的帳號>.github.io/tdcc-chips/`，跟處置股是兩個各自獨立的站。
 
+### 誰在按時觸發：Cloudflare，不是 GitHub
+
+GitHub 自己的 cron 是 best-effort，延遲一路惡化：
+
+| 時期 | 週六 14:00 那班實際跑完的時間 |
+| --- | --- |
+| 2026-09 | 約 18:00（延遲 4 小時） |
+| 2026-11 | 約 21:00–23:00（延遲 7–9 小時） |
+| 2026-12 | **隔天 05:00**（延遲 15 小時） |
+
+改 cron 時間沒用，延遲是從觸發時間往後算的。所以準時的觸發改由
+`worker/` 那支 Worker 的 **Cron Trigger** 負責：它按時打 GitHub 的
+`workflow_dispatch` API，實際的抓取與發佈還是走原本那支 workflow，建置邏輯沒變。
+
+```
+Cloudflare Cron（準時）──► POST /actions/workflows/deploy.yml/dispatches
+                                      │
+                                      ▼
+                          GitHub Actions 跑原本的流程
+```
+
+GitHub 自己的 schedule 只留一班（週六 21:00 名目）當作 Cloudflare 掛掉時的保險。
+重複觸發無害——已經有的週會直接跳過。
+
+#### 設定
+
+1. **建 GitHub token**：Settings → Developer settings → Personal access tokens →
+   **Fine-grained tokens** → Generate new token
+   - Repository access：**Only select repositories** → `tdcc-chips`
+   - Permissions → Repository permissions → **Actions: Read and write**
+   - 其他權限都不要給。記下有效期限，到期要換。
+2. **存進 Worker**：Cloudflare → `tdcc-chips-groups` → Settings →
+   Variables and Secrets → Add → 型別 **Secret**，名稱 `GH_TOKEN`
+3. **加 Cron Trigger**：同一頁往下找 Trigger Events → Cron Triggers → Add：
+   - `0 6 * * 6`（週六 14:00 台北）
+   - `0 10 * * 6`（週六 18:00 台北，備援；第一班跑時 TDCC 有時還沒發布）
+
+> 用 `wrangler deploy` 的話 `[triggers]` 已經寫在 `wrangler.toml` 裡，不用在後台加。
+> 從後台貼程式碼部署的則要自己加。
+
+`GH_REPO` / `GH_WORKFLOW` / `GH_REF` 程式裡有預設值
+（`bamboo-trade-bot/tdcc-chips`、`deploy.yml`、`main`），不用設。
+
+#### 驗證
+
+不用等到週六，用編輯金鑰手動觸發一次：
+
+```bash
+curl -X POST -H "x-edit-key: 你的EDIT_KEY" https://tdcc-chips-groups.bamboo-trade-bot.workers.dev/dispatch
+```
+
+回 `{"ok":true}` 就對了，去 Actions 分頁會看到一筆 `workflow_dispatch` 觸發的執行。
+失敗會回 GitHub 的原始錯誤訊息，例如 token 權限不足會是
+`Resource not accessible by personal access token`。
+
+沒設 `GH_TOKEN` 時 Cron 不會去打 API，只會在 Worker log 留一行，不會壞掉。
+
 ### 排程怎麼運作
 
 集保的資料日期是每週最後一個營業日（通常是週五），隔週的週五／週六才發布。

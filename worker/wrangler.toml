@@ -5,6 +5,16 @@ compatibility_date = "2026-09-01"
 # 只允許自己的站台呼叫。要在本機測就把 http://localhost:5058 一起列進來，逗號分隔。
 [vars]
 ALLOWED_ORIGINS = "https://bamboo-trade-bot.github.io"
+GH_REPO = "bamboo-trade-bot/tdcc-chips"
+GH_WORKFLOW = "deploy.yml"
+GH_REF = "main"
+
+# Cloudflare 的 Cron Trigger（UTC；台北 = UTC + 8）。
+# 由這裡按時去觸發 GitHub workflow —— GitHub 自己的 cron 延遲已經惡化到 15 小時。
+# 第二班是備援：第一班跑的時候 TDCC 有時還沒發布當週資料。
+# 需要 secret GH_TOKEN（fine-grained PAT，只給這個 repo 的 Actions 讀寫）。
+[triggers]
+crons = ["0 6 * * 6", "0 10 * * 6"]   # 週六 14:00、18:00 台北
 
 # 建立方式：npx wrangler kv namespace create GROUPS
 # 指令會印出 id，貼到下面這行。

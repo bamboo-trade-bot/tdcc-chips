@@ -92,7 +92,57 @@ function validate(obj) {
   return { value: out };
 }
 
+/* ------------------------------------------------------------------
+ * 觸發 GitHub Actions 重建網站
+ *
+ * 存在的理由：GitHub 自己的 cron 是 best-effort，延遲從 2026-09 的 4 小時
+ * 一路惡化到 12 月的 15 小時，週六的班次會拖到週日下午才跑完。
+ * Cloudflare 的 Cron Trigger 準時得多，所以改由這裡按時去戳 GitHub API，
+ * 實際的抓取與發佈還是走原本那支 workflow。
+ * ------------------------------------------------------------------ */
+
+async function dispatchBuild(env) {
+  if (!env.GH_TOKEN) {
+    return { ok: false, status: 0, detail: "沒有設定 GH_TOKEN" };
+  }
+  const repo = env.GH_REPO || "bamboo-trade-bot/tdcc-chips";
+  const workflow = env.GH_WORKFLOW || "deploy.yml";
+  const ref = env.GH_REF || "main";
+
+  const r = await fetch(
+    `https://api.github.com/repos/${repo}/actions/workflows/${workflow}/dispatches`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.GH_TOKEN}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        // GitHub API 一定要 User-Agent，沒有會被擋
+        "User-Agent": "tdcc-chips-groups-worker",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ ref }),
+    },
+  );
+  // workflow_dispatch 成功是 204 No Content
+  const detail = r.status === 204 ? "" : (await r.text()).slice(0, 300);
+  return { ok: r.status === 204, status: r.status, detail };
+}
+
 export default {
+  /** Cloudflare Cron Trigger：時間在 wrangler.toml 的 [triggers] */
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(
+      dispatchBuild(env).then((res) => {
+        console.log(
+          res.ok
+            ? `已觸發 GitHub workflow（cron ${event.cron}）`
+            : `觸發失敗（cron ${event.cron}）：${res.status} ${res.detail}`,
+        );
+      }),
+    );
+  },
+
   async fetch(request, env) {
     const headers = corsHeaders(env, request);
 
@@ -100,6 +150,21 @@ export default {
       return new Response(null, { status: 204, headers });
     }
     const path = new URL(request.url).pathname.replace(/\/+$/, "") || "/";
+
+    // 手動觸發重建，方便驗證排程設定對不對，不必等到週六
+    if (path === "/dispatch") {
+      if (request.method !== "POST") {
+        return json({ error: "請用 POST" }, 405, headers);
+      }
+      if (!env.EDIT_KEY ||
+          !safeEqual(request.headers.get("x-edit-key") || "", env.EDIT_KEY)) {
+        return json({ error: "編輯金鑰不正確" }, 401, headers);
+      }
+      const res = await dispatchBuild(env);
+      return json(res.ok ? { ok: true } : { error: res.detail || "觸發失敗", status: res.status },
+        res.ok ? 200 : 502, headers);
+    }
+
     if (path !== "/groups" && path !== "/") {
       return json({ error: "not found" }, 404, headers);
     }
