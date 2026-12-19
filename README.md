@@ -344,8 +344,12 @@ GitHub 自己的 schedule 只留一班（週六 21:00 名目）當作 Cloudflare
 2. **存進 Worker**：Cloudflare → `tdcc-chips-groups` → Settings →
    Variables and Secrets → Add → 型別 **Secret**，名稱 `GH_TOKEN`
 3. **加 Cron Trigger**：同一頁往下找 Trigger Events → Cron Triggers → Add：
-   - `0 6 * * 6`（週六 14:00 台北）
-   - `0 10 * * 6`（週六 18:00 台北，備援；第一班跑時 TDCC 有時還沒發布）
+   - `0 6 * * SAT`（週六 14:00 台北）
+   - `0 10 * * SAT`（週六 18:00 台北，備援；第一班跑時 TDCC 有時還沒發布）
+
+   > 星期一定要用 `SAT` 而不是數字 `6`。Cloudflare 的 day-of-week 跟 GitHub Actions
+   > 不一樣，`6` 在它這裡會被解讀成**週五**。輸入框下方的 Estimated upcoming events
+   > 會先告訴你排到哪一天，Add 之前看一眼。
 
 > 用 `wrangler deploy` 的話 `[triggers]` 已經寫在 `wrangler.toml` 裡，不用在後台加。
 > 從後台貼程式碼部署的則要自己加。

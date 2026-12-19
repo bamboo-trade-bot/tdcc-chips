@@ -14,7 +14,9 @@ GH_REF = "main"
 # 第二班是備援：第一班跑的時候 TDCC 有時還沒發布當週資料。
 # 需要 secret GH_TOKEN（fine-grained PAT，只給這個 repo 的 Actions 讀寫）。
 [triggers]
-crons = ["0 6 * * 6", "0 10 * * 6"]   # 週六 14:00、18:00 台北
+# 用 SAT 而不是數字 6：Cloudflare 的 day-of-week 跟 GitHub Actions 不同，
+# 在它這裡 6 會被解讀成「週五」。英文縮寫沒有歧義。
+crons = ["0 6 * * SAT", "0 10 * * SAT"]   # 週六 14:00、18:00 台北
 
 # 建立方式：npx wrangler kv namespace create GROUPS
 # 指令會印出 id，貼到下面這行。
